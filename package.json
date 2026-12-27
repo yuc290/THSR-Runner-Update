@@ -1,0 +1,6 @@
+{
+  "name": "thsr-runner", "private": true, "version":"2.0.0",
+  "engines":{"node":">=20"},
+  "scripts":{"start":"node main.cjs","test":"node tests/check.cjs"},
+  "dependencies":{"playwright-core":"1.62.1", "ddddocr-node": "2.3.0"}
+}
