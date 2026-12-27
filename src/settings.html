@@ -1,0 +1,94 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>高鐵快填 · 行程設定</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f3ee;color:#153731;font:15px/1.5 "Microsoft JhengHei",system-ui}main{max-width:980px;margin:auto;padding:26px 22px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{margin:2px 0 12px;font-size:30px}small,b{color:#a34219;letter-spacing:1px}h2{font-size:17px;margin:0 0 12px}section,aside{background:white;padding:20px;border-radius:16px;border:1px solid #d8e0d9;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}label{display:block;min-width:0;font-size:14px;flex:1;color:#405c57}input,select,button{width:100%;font:inherit;border:1px solid #bfcfc9;color:#143b36;background:#fff;border-radius:8px;padding:10px;margin:4px 0 10px}button{cursor:pointer;font-weight:700;font-size:14px}button:hover{border-color:#bc531f}button:disabled{opacity:.5;cursor:default}
+#swap{width:44px;margin-top:25px}#demo{width:auto}aside{background:#153b37;color:#fff;align-self:start}aside label,aside p{color:#dfebe7}p{font-size:13px;color:#526961;margin:6px 0 12px}#run{background:#ffb476;border:0;padding:13px;font-size:16px}#clock{font:30px/1.4 Consolas,monospace;color:#ffba83;margin:8px 0}#msg{display:block;min-height:50px;white-space:pre-wrap}fieldset{border:none;padding:0;margin:0;min-width:0}summary{cursor:pointer;padding:6px 0;color:#a34219}#dateLabel{flex:1.4}
+[hidden]{display:none!important}@media(max-width:740px){.grid{grid-template-columns:1fr}main{padding:12px}.row{gap:6px}}
+</style>
+<main><header><div><small>THSR EXPRESS　 /　非官方工具</small><h1>高鐵快填</h1></div><button id="demo">用範例資料演練 ↗</button></header>
+<div class="grid"><fieldset id="data">
+<section><h2><b>01</b>　單程行程</h2>
+<div class="row"><label>出發站<select id="from"></select></label><button id="swap" aria-label="交換車站">⇄</button><label>到達站<select id="to"></select></label></div>
+<div class="row"><label id="dateLabel">乘車日期<input id="date" type="date"></label><label>出發時段<select id="time"></select></label></div>
+<div class="row"><label>全票張數<select id="count"></select></label><label>車廂<select id="car"><option>標準車廂</option><option>商務車廂</option></select></label></div></section>
+<section><h2><b>02</b>　訂票聯絡人</h2>
+<div class="row"><label>台灣身分證字號<input type="password" autocomplete="off" id="id" maxlength="10"></label><label>手機號碼<input type="tel" autocomplete="off" id="phone" placeholder="09xxxxxxxx" maxlength="10"></label></div>
+<label>電子郵件（選填）<input type="email" autocomplete="off" id="email"></label>
+<p>只填訂票聯絡人。早鳥等記名票若需其他乘客證號，請在官網自行補填。</p>
+<details><summary>加密儲存或讀取行程與聯絡人</summary><p>預設不儲存。讀取時請輸入上次使用的密碼。忘記密碼無法還原。</p>
+<label>本機檔案密碼（至少 12 個字元）<input id="pass" autocomplete="new-password" type="password"></label>
+<div class="row"><button id="load">讀取</button><button id="save">加密儲存</button><button id="forget">刪除存檔</button></div></details></section>
+</fieldset>
+<aside><h2>03　開始時間</h2><fieldset id="schedule">
+<label>啟動方式<select id="mode"><option value="now">立即開啟訂票頁</option><option value="at">指定台灣時間</option><option value="delay">等待指定秒數</option></select></label>
+<label id="atRow" hidden>台灣時間（UTC+8）<input id="at" type="datetime-local" step="1"></label>
+<label id="delayRow" hidden>等候秒數<input id="delay" type="number" min="1" max="999999" value="60"></label>
+<label style="display:flex;gap:8px;align-items:baseline"><input id="acceptCookies" type="checkbox" autocomplete="off" style="width:auto">本次同意高鐵使用 Cookie 分析及其他追蹤技術，並代按「我同意」</label><p>預設不勾選，等您在官網同意後自動繼續。此選項不會存檔。</p></fieldset><p>請保持電腦喚醒並保留此視窗。時間到才會連線至高鐵官網。網路及頁面載入需要額外時間。</p>
+<div id="clock">--:--:--</div><output id="msg" aria-live="polite">準備好後請按下開始。可先用範例演練。</output>
+<button id="run">開始</button><button id="retry" hidden>重新辨識目前頁面</button><button id="stop" hidden>停止並關閉訂票分頁</button>
+<p>請自行處理網站提示、輸入驗證碼、查詢、選車、確認條款與付款。關閉設定頁會一併關閉訂票頁。</p>
+</aside></div></main>
+<script>
+const $=id=>document.getElementById(id)
+const keys='from to date time count car id phone email at mode delay'.split(' ')
+let target=0
+function state(active,waiting=false){
+ $('data').disabled=$('schedule').disabled=$('demo').disabled=active
+ $('run').hidden=active
+ $('stop').hidden=!active
+ $('retry').hidden=!active||waiting
+}
+function render(r){
+ if(r.active===true)$('acceptCookies').checked=false
+ if(r.message)$('msg').textContent=r.message
+ if('active' in r){state(r.active,r.waiting);target=r.target||0}
+ if(r.fields)for(const [k,v] of Object.entries(r.fields))$(k).value=v
+}
+function tick(){
+ const now=Date.now()
+ const sec=Math.max(0,Math.ceil((target-now)/1000))
+ $('clock').textContent=target?'T − '+[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':'):'台灣 '+new Date(now+28800000).toISOString().slice(11,19)
+}
+window.update=render
+$('swap').onclick=()=>{const a=$('from').value;$('from').value=$('to').value;$('to').value=a}
+$('mode').onchange=()=>{for(const m of ['delay','at'])$(m+'Row').hidden=$('mode').value!==m}
+function ask(message){
+ const el=document.createElement('dialog')
+ const p=document.createElement('p')
+ p.textContent=message
+ el.style.cssText='border:1px solid #bcc9c2;border-radius:16px;padding:24px'
+ el.append(p)
+ return new Promise(resolve=>{
+  el.onclose=()=>{resolve(el.returnValue==='ok');el.remove()}
+  for(const [label,value] of [['取消','cancel'],['確定','ok']]){
+   const button=document.createElement('button')
+   button.textContent=label;button.onclick=()=>el.close(value);el.append(button)
+  }
+  document.body.append(el);el.showModal()
+ })
+}
+async function action(name){
+ if(name==='forget'&&!await ask('確定刪除已加密的本機存檔？'))return
+ if(name==='save'&&!await ask('要儲存目前資料嗎？舊存檔將被覆蓋。'))return
+ if(name==='stop'&&!await ask('即將關閉訂票頁，未完成的操作可能遺失。確定停止？'))return
+ const fields=['save','run'].includes(name)?Object.fromEntries(keys.map(k=>[k,$(k).value])):{}
+ if(name==='run')fields.acceptCookies=$('acceptCookies').checked
+ const pass=['save','load'].includes(name)?$('pass').value:''
+ $('pass').value=''
+ $(name).disabled=true
+ try{render(await window.command(name,fields,pass))}catch{$('msg').textContent='操作失敗，請檢查啟動視窗。'}
+ finally{$(name).disabled=false}
+}
+for(const n of ['load','save','forget','run','stop','retry','demo'])$(n).onclick=()=>action(n)
+window.init=stations=>{
+ for(const k of ['from','to'])for(const s of stations)$(k).add(new Option(s,s))
+ for(let i=10;i<48;i++){const t=String(Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00');$('time').add(new Option(t,t))}
+ for(let i=1;i<=10;i++)$('count').add(new Option(i+' 張',i))
+ render({fields:{from:'台北',to:'左營',date:new Date(Date.now()+115200000).toISOString().slice(0,10),time:'09:00',at:new Date(Date.now()+29100000).toISOString().slice(0,19)}})
+ tick();setInterval(tick,500)
+}
+</script></html>
